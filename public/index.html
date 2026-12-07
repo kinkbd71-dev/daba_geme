@@ -87,9 +87,11 @@
             padding: 0 4px;
         }
 
+        /* ৬৪টি ঘর যেন সবসময় সমান থাকে তার ফিক্সড গ্রিড */
         .board {
             display: grid;
-            grid-template-columns: repeat(8, 1fr);
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            grid-template-rows: repeat(8, minmax(0, 1fr));
             width: 100%;
             aspect-ratio: 1 / 1;
             border: 3px solid #78350f;
@@ -101,21 +103,30 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: clamp(1.6rem, 6.5vw, 2.75rem);
+            width: 100%;
+            height: 100%;
+            aspect-ratio: 1 / 1;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+            line-height: 1;
+            font-size: clamp(1.35rem, 5.8vw, 2.5rem);
             cursor: pointer;
             position: relative;
         }
         .light { background: #f0d9b5; color: #111827; }
         .dark { background: #b58863; color: #111827; }
-        .selected { outline: 3px inset #2563eb; background: #93c5fd !important; }
+        .selected { box-shadow: inset 0 0 0 3px #2563eb; background: #93c5fd !important; }
         .last-move { box-shadow: inset 0 0 0 3px rgba(245, 158, 11, 0.85); }
         .in-check { background: #ef4444 !important; color: #fff !important; }
         .valid-move::after {
             content: '';
+            position: absolute;
             width: 28%;
             height: 28%;
             border-radius: 50%;
             background: rgba(16, 185, 129, 0.75);
+            pointer-events: none;
         }
         .valid-capture {
             box-shadow: inset 0 0 0 4px rgba(220, 38, 38, 0.85);

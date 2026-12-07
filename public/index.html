@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>অনলাইন দাবা (FIDE Rules Chess)</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            background: linear-gradient(135deg, #16181d, #242933);
+            color: #f3f4f6;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+        }
+        .panel {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 20px;
+            width: 100%;
+            max-width: 460px;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+        h1 { font-size: 1.6rem; color: #fbbf24; margin-bottom: 14px; }
+        input, select {
+            width: 100%;
+            padding: 11px 12px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            border: none;
+            font-size: 1rem;
+            background: #111318;
+            color: #fff;
+            border: 1px solid #374151;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        button:hover { opacity: 0.92; transform: translateY(-1px); }
+        .btn-bot { background: #10b981; color: #06281e; }
+        .btn-create { background: #fbbf24; color: #1f1600; }
+        .btn-join { background: #3b82f6; color: #fff; }
+        .btn-secondary { background: #4b5563; color: #fff; }
+        .hidden { display: none !important; }
+
+        .room-badge {
+            display: inline-block;
+            background: #111318;
+            color: #fbbf24;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-weight: bold;
+            margin: 10px 0 14px;
+            border: 1px dashed #fbbf24;
+            font-size: 1.15rem;
+        }
+        .status-box {
+            background: rgba(251, 191, 36, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: #fde68a;
+            padding: 10px;
+            border-radius: 10px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-size: 0.96rem;
+        }
+        .players-bar, .meta-bar {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            color: #d1d5db;
+            margin-bottom: 8px;
+            padding: 0 4px;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            border: 3px solid #78350f;
+            border-radius: 8px;
+            overflow: hidden;
+            user-select: none;
+        }
+        .square {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(1.6rem, 6.5vw, 2.75rem);
+            cursor: pointer;
+            position: relative;
+        }
+        .light { background: #f0d9b5; color: #111827; }
+        .dark { background: #b58863; color: #111827; }
+        .selected { outline: 3px inset #2563eb; background: #93c5fd !important; }
+        .last-move { box-shadow: inset 0 0 0 3px rgba(245, 158, 11, 0.85); }
+        .in-check { background: #ef4444 !important; color: #fff !important; }
+        .valid-move::after {
+            content: '';
+            width: 28%;
+            height: 28%;
+            border-radius: 50%;
+            background: rgba(16, 185, 129, 0.75);
+        }
+        .valid-capture {
+            box-shadow: inset 0 0 0 4px rgba(220, 38, 38, 0.85);
+        }
+
+        .promo-box {
+            margin-top: 12px;
+            background: #111318;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #fbbf24;
+        }
+        .promo-buttons {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .promo-btn {
+            font-size: 1.6rem;
+            padding: 8px;
+            margin: 0;
+            background: #f3f4f6;
+            color: #111827;
+        }
+        .captured-row {
+            min-height: 24px;
+            font-size: 1.1rem;
+            text-align: left;
+            margin-top: 8px;
+            color: #e5e7eb;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu-screen" class="panel">
+        <h1>♟️ আন্তর্জাতিক দাবা (FIDE)</h1>
+        <input type="text" id="player-name" placeholder="আপনার নাম লিখুন">
+        <select id="preferred-color">
+            <option value="w">সাদা ঘুঁটি (প্রথম চাল)</option>
+            <option value="b">কালো ঘুঁটি (দ্বিতীয় চাল)</option>
+        </select>
+
+        <button class="btn-bot" onclick="startGame(true)">🤖 বটের সাথে খেলুন (Solo)</button>
+        <button class="btn-create" onclick="startGame(false)">👥 বন্ধুর সাথে খেলতে রুম তৈরি করুন</button>
+
+        <hr style="border: 0.5px solid #374151; margin: 14px 0;">
+
+        <input type="text" id="join-room-code" placeholder="৪ সংখ্যার রুম কোড লিখুন">
+        <button class="btn-join" onclick="joinRoom()">রুম কোড দিয়ে যুক্ত হন</button>
+    </div>
+
+    <div id="wait-screen" class="panel hidden">
+        <h1>রুম তৈরি হয়েছে</h1>
+        <p style="color:#9ca3af;">এই রুম কোডটি বন্ধুকে পাঠান:</p>
+        <div id="wait-room-code" class="room-badge">----</div>
+        <p id="wait-info" style="margin-bottom:14px;">বন্ধুর যুক্ত হওয়ার অপেক্ষা করা হচ্ছে...</p>
+        <button class="btn-secondary" onclick="location.reload()">বাতিল করুন</button>
+    </div>
+
+    <div id="game-screen" class="panel hidden">
+        <div class="players-bar">
+            <span id="white-player-label">⚪ সাদা: -</span>
+            <span id="black-player-label">⚫ কালো: -</span>
+        </div>
+        <div class="meta-bar">
+            <span id="fullmove-label">চাল: 1</span>
+            <span id="halfmove-label">৫০-চাল কাউন্টার: 0/100</span>
+        </div>
+
+        <div id="status-box" class="status-box">খেলা শুরু হচ্ছে...</div>
+
+        <div id="board" class="board"></div>
+
+        <div id="promo-box" class="promo-box hidden">
+            <div style="font-size:0.9rem; color:#fbbf24; font-weight:bold;">পন প্রমোশন — কোন ঘুঁটি নেবেন?</div>
+            <div class="promo-buttons" id="promo-buttons"></div>
+        </div>
+
+        <div class="captured-row" id="captured-display">ধরা পড়া ঘুঁটি: -</div>
+
+        <div style="margin-top:12px;">
+            <button id="restart-btn" class="btn-create hidden" onclick="restartGame()">নতুন ম্যাচ শুরু করুন 🔄</button>
+            <button class="btn-secondary" onclick="location.reload()">হোম মেনু</button>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+
+        const UNICODE_PIECES = {
+            w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+            b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
+        };
+
+        const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+        let roomId = '';
+        let vsBot = false;
+        let myColor = 'w';
+        let gameOver = false;
+
+        let board = [];
+        let turn = 'w';
+        let castling = { w: { k: true, q: true }, b: { k: true, q: true } };
+        let enPassant = null;
+        let halfmoveClock = 0;
+        let fullmoveNumber = 1;
+        let positionCounts = {};
+        let lastMove = null;
+        let selectedSq = null;
+        let legalMovesForSelected = [];
+        let pendingPromotion = null;
+        let captured = { w: [], b: [] };
+
+        function createInitialBoard() {
+            const backRank = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+            const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+            for (let c = 0; c < 8; c++) {
+                b[0][c] = { type: backRank[c], color: 'b' };
+                b[1][c] = { type: 'p', color: 'b' };
+                b[6][c] = { type: 'p', color: 'w' };
+                b[7][c] = { type: backRank[c], color: 'w' };
+            }
+            return b;
+        }
+
+        function getPositionKey(b, sideTurn, castState, epTarget) {
+            const rows = [];
+            for (let r = 0; r < 8; r++) {
+                let rowStr = '';
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p) rowStr += '.';
+                    else rowStr += p.color === 'w' ? p.type.toUpperCase() : p.type;
+                }
+                rows.push(rowStr);
+            }
+            const castStr = `${castState.w.k ? 'K' : ''}${castState.w.q ? 'Q' : ''}${castState.b.k ? 'k' : ''}${castState.b.q ? 'q' : ''}` || '-';
+            const epStr = epTarget ? `${epTarget.r},${epTarget.c}` : '-';
+            return `${rows.join('/')}|${sideTurn}|${castStr}|${epStr}`;
+        }
+
+        function hasInsufficientMaterial(b) {
+            const pieces = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (p && p.type !== 'k') {
+                        pieces.push({ type: p.type, color: p.color, r, c });
+                    }
+                }
+            }
+            if (pieces.length === 0) return true;
+            if (pieces.length === 1 && (pieces[0].type === 'n' || pieces[0].type === 'b')) return true;
+            if (pieces.length === 2 && pieces[0].type === 'b' && pieces[1].type === 'b') {
+                const sqColor1 = (pieces[0].r + pieces[0].c) % 2;
+                const sqColor2 = (pieces[1].r + pieces[1].c) % 2;
+                if (sqColor1 === sqColor2) return true;
+            }
+            return false;
+        }
+
+        function resetLocalGame() {
+            board = createInitialBoard();
+            turn = 'w';
+            castling = { w: { k: true, q: true }, b: { k: true, q: true } };
+            enPassant = null;
+            halfmoveClock = 0;
+            fullmoveNumber = 1;
+            positionCounts = {};
+            const startKey = getPositionKey(board, turn, castling, enPassant);
+            positionCounts[startKey] = 1;
+
+            lastMove = null;
+            selectedSq = null;
+            legalMovesForSelected = [];
+            pendingPromotion = null;
+            captured = { w: [], b: [] };
+            gameOver = false;
+            document.getElementById('promo-box').classList.add('hidden');
+            document.getElementById('restart-btn').classList.add('hidden');
+            updateStatus();
+            renderBoard();
+            renderCaptured();
+            maybeTriggerBotMove();
+        }
+
+        function startGame(botMode) {
+            const playerName = document.getElementById('player-name').value.trim() || 'প্লেয়ার';
+            const preferredColor = document.getElementById('preferred-color').value;
+            socket.emit('createRoom', { playerName, vsBot: botMode, preferredColor });
+        }
+
+        function joinRoom() {
+            const playerName = document.getElementById('player-name').value.trim() || 'প্লেয়ার';
+            const code = document.getElementById('join-room-code').value.trim();
+            if (!code) return alert('রুম কোড লিখুন!');
+            socket.emit('joinRoom', { roomId: code, playerName });
+        }
+
+        function restartGame() {
+            socket.emit('restartGame', { roomId });
+            resetLocalGame();
+        }
+
+        socket.on('errorMsg', (msg) => alert(msg));
+
+        socket.on('roomCreated', (data) => {
+            roomId = data.roomId;
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('wait-screen').classList.remove('hidden');
+            document.getElementById('wait-room-code').innerText = roomId;
+        });
+
+        socket.on('gameStart', (data) => {
+            roomId = data.roomId;
+            vsBot = data.vsBot;
+            const me = data.players.find((p) => p.id === socket.id) || data.players[0];
+            myColor = me.color;
+
+            const whiteP = data.players.find((p) => p.color === 'w');
+            const blackP = data.players.find((p) => p.color === 'b');
+            document.getElementById('white-player-label').innerText = `⚪ সাদা: ${whiteP ? whiteP.name : '-'}`;
+            document.getElementById('black-player-label').innerText = `⚫ কালো: ${blackP ? blackP.name : '-'}`;
+
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('wait-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+
+            resetLocalGame();
+        });
+
+        socket.on('opponentMove', (move) => {
+            applyMove(move, false);
+        });
+
+        socket.on('gameRestarted', () => {
+            resetLocalGame();
+        });
+
+        socket.on('playerLeft', (msg) => {
+            gameOver = true;
+            document.getElementById('status-box').innerText = msg;
+        });
+
+        function inBounds(r, c) {
+            return r >= 0 && r < 8 && c >= 0 && c < 8;
+        }
+
+        function cloneBoard(b) {
+            return b.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
+        }
+
+        function findKing(b, color) {
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (b[r][c] && b[r][c].color === color && b[r][c].type === 'k') {
+                        return { r, c };
+                    }
+                }
+            }
+            return null;
+        }
+
+        function isSquareAttacked(b, targetR, targetC, attackerColor) {
+            const pawnDir = attackerColor === 'w' ? -1 : 1;
+            for (const dc of [-1, 1]) {
+                const pr = targetR - pawnDir;
+                const pc = targetC + dc;
+                if (inBounds(pr, pc)) {
+                    const p = b[pr][pc];
+                    if (p && p.color === attackerColor && p.type === 'p') return true;
+                }
+            }
+
+            const knightOffsets = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+            for (const [dr, dc] of knightOffsets) {
+                const nr = targetR + dr;
+                const nc = targetC + dc;
+                if (inBounds(nr, nc)) {
+                    const p = b[nr][nc];
+                    if (p && p.color === attackerColor && p.type === 'n') return true;
+                }
+            }
+
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (!dr && !dc) continue;
+                    const nr = targetR + dr;
+                    const nc = targetC + dc;
+                    if (inBounds(nr, nc)) {
+                        const p = b[nr][nc];
+                        if (p && p.color === attackerColor && p.type === 'k') return true;
+                    }
+                }
+            }
+
+            const orthoDirs = [[-1,0],[1,0],[0,-1],[0,1]];
+            for (const [dr, dc] of orthoDirs) {
+                let nr = targetR + dr;
+                let nc = targetC + dc;
+                while (inBounds(nr, nc)) {
+                    const p = b[nr][nc];
+                    if (p) {
+                        if (p.color === attackerColor && (p.type === 'r' || p.type === 'q')) return true;
+                        break;
+                    }
+                    nr += dr;
+                    nc += dc;
+                }
+            }
+
+            const diagDirs = [[-1,-1],[-1,1],[1,-1],[1,1]];
+            for (const [dr, dc] of diagDirs) {
+                let nr = targetR + dr;
+                let nc = targetC + dc;
+                while (inBounds(nr, nc)) {
+                    const p = b[nr][nc];
+                    if (p) {
+                        if (p.color === attackerColor && (p.type === 'b' || p.type === 'q')) return true;
+                        break;
+                    }
+                    nr += dr;
+                    nc += dc;
+                }
+            }
+
+            return false;
+        }
+
+        function isInCheck(b, color) {
+            const kingPos = findKing(b, color);
+            if (!kingPos) return false;
+            return isSquareAttacked(b, kingPos.r, kingPos.c, color === 'w' ? 'b' : 'w');
+        }
+
+        function generatePseudoMoves(b, r, c, castState, epTarget) {
+            const piece = b[r][c];
+            if (!piece) return [];
+            const moves = [];
+            const color = piece.color;
+            const enemy = color === 'w' ? 'b' : 'w';
+
+            if (piece.type === 'p') {
+                const dir = color === 'w' ? -1 : 1;
+                const startRow = color === 'w' ? 6 : 1;
+                const promoRow = color === 'w' ? 0 : 7;
+
+                if (inBounds(r + dir, c) && !b[r + dir][c]) {
+                    if (r + dir === promoRow) {
+                        for (const promo of ['q', 'r', 'b', 'n']) {
+                            moves.push({ fromR: r, fromC: c, toR: r + dir, toC: c, promotion: promo });
+                        }
+                    } else {
+                        moves.push({ fromR: r, fromC: c, toR: r + dir, toC: c });
+                    }
+                    if (r === startRow && !b[r + 2 * dir][c]) {
+                        moves.push({ fromR: r, fromC: c, toR: r + 2 * dir, toC: c, newEnPassant: { r: r + dir, c } });
+                    }
+                }
+
+                for (const dc of [-1, 1]) {
+                    const nc = c + dc;
+                    const nr = r + dir;
+                    if (!inBounds(nr, nc)) continue;
+                    const target = b[nr][nc];
+                    if (target && target.color === enemy) {
+                        if (nr === promoRow) {
+                            for (const promo of ['q', 'r', 'b', 'n']) {
+                                moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, promotion: promo });
+                            }
+                        } else {
+                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                        }
+                    } else if (epTarget && epTarget.r === nr && epTarget.c === nc) {
+                        moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, isEnPassant: true });
+                    }
+                }
+            }
+
+            if (piece.type === 'n') {
+                const offsets = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+                for (const [dr, dc] of offsets) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+                        moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                    }
+                }
+            }
+
+            if (piece.type === 'b' || piece.type === 'r' || piece.type === 'q') {
+                const dirs = [];
+                if (piece.type === 'b' || piece.type === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+                if (piece.type === 'r' || piece.type === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+
+                for (const [dr, dc] of dirs) {
+                    let nr = r + dr;
+                    let nc = c + dc;
+                    while (inBounds(nr, nc)) {
+                        if (!b[nr][nc]) {
+                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                        } else {
+                            if (b[nr][nc].color === enemy) {
+                                moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                            }
+                            break;
+                        }
+                        nr += dr;
+                        nc += dc;
+                    }
+                }
+            }
+
+            if (piece.type === 'k') {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        if (!dr && !dc) continue;
+                        const nr = r + dr;
+                        const nc = c + dc;
+                        if (inBounds(nr, nc) && (!b[nr][nc] || b[nr][nc].color === enemy)) {
+                            moves.push({ fromR: r, fromC: c, toR: nr, toC: nc });
+                        }
+                    }
+                }
+
+                const homeRow = color === 'w' ? 7 : 0;
+                if (r === homeRow && c === 4 && !isInCheck(b, color)) {
+                    if (castState[color].k && !b[homeRow][5] && !b[homeRow][6] &&
+                        !isSquareAttacked(b, homeRow, 5, enemy) && !isSquareAttacked(b, homeRow, 6, enemy)) {
+                        moves.push({ fromR: homeRow, fromC: 4, toR: homeRow, toC: 6, castle: 'k' });
+                    }
+                    if (castState[color].q && !b[homeRow][3] && !b[homeRow][2] && !b[homeRow][1] &&
+                        !isSquareAttacked(b, homeRow, 3, enemy) && !isSquareAttacked(b, homeRow, 2, enemy)) {
+                        moves.push({ fromR: homeRow, fromC: 4, toR: homeRow, toC: 2, castle: 'q' });
+                    }
+                }
+            }
+
+            return moves;
+        }
+
+        function simulateMove(b, move, castState, epTarget) {
+            const nextB = cloneBoard(b);
+            const nextCast = { w: { ...castState.w }, b: { ...castState.b } };
+            const piece = nextB[move.fromR][move.fromC];
+
+            if (move.isEnPassant) {
+                nextB[move.fromR][move.toC] = null;
+            }
+
+            nextB[move.toR][move.toC] = { ...piece };
+            nextB[move.fromR][move.fromC] = null;
+
+            if (move.promotion) {
+                nextB[move.toR][move.toC].type = move.promotion;
+            }
+
+            if (move.castle) {
+                const row = move.fromR;
+                if (move.castle === 'k') {
+                    nextB[row][5] = nextB[row][7];
+                    nextB[row][7] = null;
+                } else {
+                    nextB[row][3] = nextB[row][0];
+                    nextB[row][0] = null;
+                }
+            }
+
+            if (piece.type === 'k') {
+                nextCast[piece.color].k = false;
+                nextCast[piece.color].q = false;
+            }
+            if (piece.type === 'r') {
+                if (move.fromR === 7 && move.fromC === 0) nextCast.w.q = false;
+                if (move.fromR === 7 && move.fromC === 7) nextCast.w.k = false;
+                if (move.fromR === 0 && move.fromC === 0) nextCast.b.q = false;
+                if (move.fromR === 0 && move.fromC === 7) nextCast.b.k = false;
+            }
+            if (move.toR === 7 && move.toC === 0) nextCast.w.q = false;
+            if (move.toR === 7 && move.toC === 7) nextCast.w.k = false;
+            if (move.toR === 0 && move.toC === 0) nextCast.b.q = false;
+            if (move.toR === 0 && move.toC === 7) nextCast.b.k = false;
+
+            const nextEp = move.newEnPassant || null;
+            return { nextB, nextCast, nextEp };
+        }
+
+        function getLegalMoves(b, color, castState, epTarget) {
+            const legal = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (b[r][c] && b[r][c].color === color) {
+                        const pseudo = generatePseudoMoves(b, r, c, castState, epTarget);
+                        for (const m of pseudo) {
+                            const { nextB } = simulateMove(b, m, castState, epTarget);
+                            if (!isInCheck(nextB, color)) {
+                                legal.push(m);
+                            }
+                        }
+                    }
+                }
+            }
+            return legal;
+        }
+
+        function applyMove(move, emitToServer) {
+            const movingPiece = board[move.fromR][move.fromC];
+            const targetPiece = board[move.toR][move.toC];
+            const isCapture = Boolean(targetPiece) || Boolean(move.isEnPassant);
+
+            if (targetPiece) {
+                captured[targetPiece.color].push(targetPiece.type);
+            } else if (move.isEnPassant) {
+                const capPiece = board[move.fromR][move.toC];
+                if (capPiece) captured[capPiece.color].push(capPiece.type);
+            }
+
+            if (movingPiece.type === 'p' || isCapture) {
+                halfmoveClock = 0;
+            } else {
+                halfmoveClock += 1;
+            }
+
+            if (turn === 'b') {
+                fullmoveNumber += 1;
+            }
+
+            const sim = simulateMove(board, move, castling, enPassant);
+            board = sim.nextB;
+            castling = sim.nextCast;
+            enPassant = sim.nextEp;
+            lastMove = { fromR: move.fromR, fromC: move.fromC, toR: move.toR, toC: move.toC };
+            selectedSq = null;
+            legalMovesForSelected = [];
+
+            turn = turn === 'w' ? 'b' : 'w';
+
+            const posKey = getPositionKey(board, turn, castling, enPassant);
+            positionCounts[posKey] = (positionCounts[posKey] || 0) + 1;
+
+            if (emitToServer && roomId) {
+                socket.emit('makeMove', { roomId, move });
+            }
+
+            renderCaptured();
+            updateStatus();
+            renderBoard();
+
+            if (!gameOver) {
+                maybeTriggerBotMove();
+            }
+        }
+
+        function updateStatus() {
+            document.getElementById('fullmove-label').innerText = `চাল: ${fullmoveNumber}`;
+            document.getElementById('halfmove-label').innerText = `৫০-চাল কাউন্টার: ${halfmoveClock}/100`;
+
+            const posKey = getPositionKey(board, turn, castling, enPassant);
+            const repCount = positionCounts[posKey] || 0;
+
+            if (repCount >= 3) {
+                gameOver = true;
+                document.getElementById('restart-btn').classList.remove('hidden');
+                document.getElementById('status-box').innerText = '🤝 ড্র (FIDE Threefold Repetition — পজিশন ৩ বার পুনরাবৃত্তি)।';
+                return;
+            }
+
+            if (halfmoveClock >= 100) {
+                gameOver = true;
+                document.getElementById('restart-btn').classList.remove('hidden');
+                document.getElementById('status-box').innerText = '🤝 ড্র (FIDE ৫০-চাল নিয়ম পূর্ণ হয়েছে)।';
+                return;
+            }
+
+            if (hasInsufficientMaterial(board)) {
+                gameOver = true;
+                document.getElementById('restart-btn').classList.remove('hidden');
+                document.getElementById('status-box').innerText = '🤝 ড্র (অপর্যাপ্ত ম্যাটিং ঘুঁটি)।';
+                return;
+            }
+
+            const legal = getLegalMoves(board, turn, castling, enPassant);
+            const checked = isInCheck(board, turn);
+            const turnText = turn === 'w' ? 'সাদা' : 'কালো';
+
+            if (legal.length === 0) {
+                gameOver = true;
+                document.getElementById('restart-btn').classList.remove('hidden');
+                if (checked) {
+                    const winner = turn === 'w' ? 'কালো' : 'সাদা';
+                    document.getElementById('status-box').innerText = `🏆 চেকমেট! ${winner} জিতেছে!`;
+                } else {
+                    document.getElementById('status-box').innerText = '🤝 স্টেলমেট! খেলা ড্র হয়েছে।';
+                }
+                return;
+            }
+
+            if (checked) {
+                document.getElementById('status-box').innerText = `⚠️ ${turnText} চেক-এ আছে! (${turn === myColor ? 'আপনার চাল' : 'অপেক্ষা করুন'})`;
+            } else {
+                document.getElementById('status-box').innerText = turn === myColor ? `✅ আপনার চাল (${turnText})` : `⏳ ${turnText}-এর চালের অপেক্ষা...`;
+            }
+        }
+
+        function renderCaptured() {
+            const wCap = captured.w.map((t) => UNICODE_PIECES.w[t]).join(' ');
+            const bCap = captured.b.map((t) => UNICODE_PIECES.b[t]).join(' ');
+            document.getElementById('captured-display').innerText = `ধরা পড়া ঘুঁটি — সাদা: ${wCap || '-'} | কালো: ${bCap || '-'}`;
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            const flip = myColor === 'b';
+            const checkedKing = isInCheck(board, turn) ? findKing(board, turn) : null;
+
+            for (let vr = 0; vr < 8; vr++) {
+                for (let vc = 0; vc < 8; vc++) {
+                    const r = flip ? 7 - vr : vr;
+                    const c = flip ? 7 - vc : vc;
+
+                    const cell = document.createElement('div');
+                    const isLight = (r + c) % 2 === 0;
+                    cell.className = `square ${isLight ? 'light' : 'dark'}`;
+
+                    if (selectedSq && selectedSq.r === r && selectedSq.c === c) {
+                        cell.classList.add('selected');
+                    }
+
+                    if (lastMove && ((lastMove.fromR === r && lastMove.fromC === c) || (lastMove.toR === r && lastMove.toC === c))) {
+                        cell.classList.add('last-move');
+                    }
+
+                    if (checkedKing && checkedKing.r === r && checkedKing.c === c) {
+                        cell.classList.add('in-check');
+                    }
+
+                    const matchingMove = legalMovesForSelected.find((m) => m.toR === r && m.toC === c);
+                    if (matchingMove) {
+                        cell.classList.add(board[r][c] || matchingMove.isEnPassant ? 'valid-capture' : 'valid-move');
+                    }
+
+                    const piece = board[r][c];
+                    if (piece) {
+                        cell.innerText = UNICODE_PIECES[piece.color][piece.type];
+                    }
+
+                    cell.onclick = () => onSquareClick(r, c);
+                    boardEl.appendChild(cell);
+                }
+            }
+        }
+
+        function onSquareClick(r, c) {
+            if (gameOver || turn !== myColor || pendingPromotion) return;
+
+            const matchingMoves = legalMovesForSelected.filter((m) => m.toR === r && m.toC === c);
+            if (matchingMoves.length > 0) {
+                if (matchingMoves[0].promotion) {
+                    pendingPromotion = matchingMoves;
+                    openPromotionModal(myColor);
+                } else {
+                    applyMove(matchingMoves[0], true);
+                }
+                return;
+            }
+
+            const piece = board[r][c];
+            if (piece && piece.color === myColor) {
+                selectedSq = { r, c };
+                const allLegal = getLegalMoves(board, myColor, castling, enPassant);
+                legalMovesForSelected = allLegal.filter((m) => m.fromR === r && m.fromC === c);
+            } else {
+                selectedSq = null;
+                legalMovesForSelected = [];
+            }
+            renderBoard();
+        }
+
+        function openPromotionModal(color) {
+            const box = document.getElementById('promo-box');
+            const btns = document.getElementById('promo-buttons');
+            btns.innerHTML = '';
+            box.classList.remove('hidden');
+
+            ['q', 'r', 'b', 'n'].forEach((type) => {
+                const btn = document.createElement('button');
+                btn.className = 'promo-btn';
+                btn.innerText = UNICODE_PIECES[color][type];
+                btn.onclick = () => {
+                    const chosen = pendingPromotion.find((m) => m.promotion === type) || pendingPromotion[0];
+                    pendingPromotion = null;
+                    box.classList.add('hidden');
+                    applyMove(chosen, true);
+                };
+                btns.appendChild(btn);
+            });
+        }
+
+        function maybeTriggerBotMove() {
+            if (!vsBot || gameOver || turn === myColor) return;
+
+            setTimeout(() => {
+                if (gameOver || turn === myColor) return;
+                const botColor = turn;
+                const bestMove = chooseBotMove(board, botColor, castling, enPassant);
+                if (bestMove) {
+                    applyMove(bestMove, false);
+                }
+            }, 450);
+        }
+
+        function evaluateBoard(b, botColor) {
+            let score = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p) continue;
+                    const val = PIECE_VALUES[p.type] || 0;
+                    score += p.color === botColor ? val : -val;
+                }
+            }
+            return score;
+        }
+
+        function chooseBotMove(b, botColor, castState, epTarget) {
+            const moves = getLegalMoves(b, botColor, castState, epTarget);
+            if (moves.length === 0) return null;
+
+            const oppColor = botColor === 'w' ? 'b' : 'w';
+            let bestScore = -Infinity;
+            let bestMoves = [];
+
+            for (const m of moves) {
+                const s1 = simulateMove(b, m, castState, epTarget);
+                const oppMoves = getLegalMoves(s1.nextB, oppColor, s1.nextCast, s1.nextEp);
+
+                let worstReply = evaluateBoard(s1.nextB, botColor);
+                if (oppMoves.length === 0) {
+                    worstReply = isInCheck(s1.nextB, oppColor) ? 99999 : 0;
+                } else {
+                    worstReply = Infinity;
+                    for (const om of oppMoves) {
+                        const s2 = simulateMove(s1.nextB, om, s1.nextCast, s1.nextEp);
+                        const evalScore = evaluateBoard(s2.nextB, botColor);
+                        if (evalScore < worstReply) worstReply = evalScore;
+                    }
+                }
+
+                const noisyScore = worstReply + (Math.random() * 12);
+                if (noisyScore > bestScore) {
+                    bestScore = noisyScore;
+                    bestMoves = [m];
+                } else if (Math.abs(noisyScore - bestScore) < 2) {
+                    bestMoves.push(m);
+                }
+            }
+
+            return bestMoves[Math.floor(Math.random() * bestMoves.length)];
+        }
+    </script>
+</body>
+</html>
